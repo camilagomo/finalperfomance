@@ -1,0 +1,4 @@
+node_modules/
+relatorio*.html
+*.log
+summary.json
