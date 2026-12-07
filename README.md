@@ -7,7 +7,13 @@ O teste simula a jornada de compra de um cliente: cadastro → login → listage
 cadastro de produto (admin) → carrinho → pedido → consulta de pedidos. A carga é aplicada com
 **modelo fechado** e com **modelo aberto**.
 
-**SLO (valor esperado):** latência de até **400 ms** (p95).
+**SLO (valores esperados para todos os endpoints da API):**
+- latência/duração **média** das requests de até **400 ms**;
+- até **1% de erros** da aplicação.
+
+**Entregáveis desta pasta:**
+- Web dashboard de uma execução do teste: [`test/k6/reports/web-dashboard.html`](test/k6/reports/web-dashboard.html)
+- Documento de evidências dos endpoints fora do SLO: [`EVIDENCIAS.md`](EVIDENCIAS.md) (também em PDF: [`docs/evidencias.pdf`](docs/evidencias.pdf))
 
 ---
 
@@ -33,6 +39,12 @@ test/
       orderRequests.js    # POST /orders, GET /orders
     tests/
       ecommerce.test.js   # script principal: SharedArray, setup() e a jornada de compra
+    reports/
+      web-dashboard.html  # web dashboard de uma execução do teste
+docs/
+  evidencias.pdf          # documento de evidências em PDF
+  img/                    # gráficos e prints usados nas evidências
+EVIDENCIAS.md             # documento de evidências dos endpoints fora do SLO
 ```
 
 ---
@@ -60,17 +72,19 @@ k6 run test/k6/tests/ecommerce.test.js
 
 Duração total: cerca de **5 min 20 s** (2 min 30 s de modelo fechado + 2 min 30 s de modelo aberto).
 
-Para gerar um relatório HTML:
+Para gerar o **web dashboard** em HTML (o arquivo entregue em `test/k6/reports/web-dashboard.html` foi gerado assim):
 
 ```bash
-K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=relatorio.html k6 run test/k6/tests/ecommerce.test.js
+K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/web-dashboard.html k6 run test/k6/tests/ecommerce.test.js
 ```
 
 No Windows (PowerShell):
 
 ```powershell
-$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="relatorio.html"; k6 run test/k6/tests/ecommerce.test.js
+$env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="test/k6/reports/web-dashboard.html"; k6 run test/k6/tests/ecommerce.test.js
 ```
+
+Durante a execução, o dashboard também pode ser acompanhado ao vivo em http://localhost:5665.
 
 ### 3. Variáveis de ambiente (opcionais)
 
@@ -130,8 +144,13 @@ Toda requisição valida o status HTTP e o conteúdo da resposta. Exemplos:
 ### Thresholds
 **Arquivo:** `test/k6/config/options.js`
 
-- `http_req_duration: p(95)<400`: o SLO de 400 ms, no geral, **por endpoint** (tag `endpoint`) e **por modelo de carga** (tag `modelo`)
-- `http_req_failed: rate<0.01`: menos de 1% de erros, no geral, por endpoint e por modelo
+Os thresholds aplicam o SLO do trabalho:
+- `http_req_duration: avg<400`: latência **média** de até 400 ms, no geral, por modelo de carga (tag `modelo`) e **para cada endpoint** (tag `endpoint`)
+- `http_req_failed: rate<0.01`: até 1% de erros, no geral, por modelo de carga e **para cada endpoint**
+- `http_req_duration: p(95)<1000`: limite adicional para o percentil 95 do geral
+
+Os thresholds por endpoint são gerados a partir da lista `ENDPOINTS`, para nenhum endpoint ficar sem
+verificação. Cada request recebe a tag `endpoint` em `test/k6/helpers/http.js`.
 - `checks: rate>0.95`: pelo menos 95% dos checks devem passar
 - Thresholds sobre as métricas customizadas (`duracao_checkout`, `pedidos_criados_com_sucesso`, `duracao_jornada_compra`, `usuarios_cadastrados`)
 
@@ -215,38 +234,44 @@ monta a jornada importando os módulos. Assim, novos testes podem reaproveitar a
 
 ## Resultados e análise (bônus)
 
-Resultado de uma execução local com as configurações padrão (cerca de 14 mil requisições):
+> Evidências completas (requests, métricas, gráficos, prints e respostas capturadas):
+> **[EVIDENCIAS.md](EVIDENCIAS.md)**, também em PDF em [`docs/evidencias.pdf`](docs/evidencias.pdf).
+> Web dashboard da execução: [`test/k6/reports/web-dashboard.html`](test/k6/reports/web-dashboard.html).
 
-| Endpoint | p95 | Taxa de erro | SLO 400 ms |
-| --- | --- | --- | --- |
-| `POST /auth/login` | 51 ms | 0% | ✅ |
-| `GET /products` | **2,52 s** | 0% | ❌ |
-| `GET /search/products` | **2,03 s** | 0% | ❌ |
-| `POST /cart/items` | 26 ms | 0% | ✅ |
-| `POST /orders` | 86 ms | **87,9%** (HTTP 503) | ❌ erros |
-| `GET /orders` | 86 ms | **37,5%** (HTTP 503) | ❌ erros |
+Resultado da execução de 07/12/2026, com as configurações padrão (14.322 requisições):
 
-| Modelo | p95 geral | Taxa de erro |
-| --- | --- | --- |
-| Fechado (até 50 VUs) | 201 ms | 11,4% |
-| Aberto (até 15 iterações/s) | **2,04 s** | 17,0% |
+| Endpoint | Latência média | p95 | Taxa de erro | SLO (média 400 ms / 1% de erros) |
+| --- | ---: | ---: | ---: | --- |
+| `POST /auth/register` | 32 ms | 66 ms | 0,00% | ✅ |
+| `POST /auth/login` | 30 ms | 60 ms | 0,00% | ✅ |
+| `GET /products` | **1.060 ms** | 2.520 ms | 0,00% | ❌ latência |
+| `GET /search/products` | **1.340 ms** | 2.040 ms | 0,00% | ❌ latência |
+| `POST /products` | 8 ms | 29 ms | 0,00% | ✅ |
+| `POST /cart/items` | 8 ms | 31 ms | 0,00% | ✅ |
+| `POST /orders` | 64 ms | 94 ms | **89,43%** (HTTP 503) | ❌ erros |
+| `GET /orders` | 62 ms | 89 ms | **38,06%** (HTTP 503) | ❌ erros |
+
+| Modelo | Latência média | Taxa de erro |
+| --- | ---: | ---: |
+| Fechado (até 50 VUs) | 43,9 ms | 11,51% |
+| Aberto (até 15 iterações/s) | **415,7 ms** | 17,31% |
 
 ### Endpoints com lentidão e erros acima do esperado
 
 1. **`GET /products`: lentidão que cresce aos poucos.** A latência aumenta conforme sobe o número de
-   requisições por segundo na API e chega a cerca de 2,5 s no pico do modelo aberto. Viola o SLO de 400 ms.
-2. **`GET /search/products`: lentidão repentina.** Com pouca carga responde rápido, mas a partir de um
-   certo volume de requisições a latência salta para cerca de 2 s. Viola o SLO de 400 ms.
-3. **`POST /orders`: erros repentinos.** Começa a responder **HTTP 503** ("Falha temporária ao processar
-   a solicitação") mesmo com carga baixa, e a maioria dos pedidos falha. Por isso a métrica
-   `pedidos_criados_com_sucesso` ficou em cerca de 12%.
-4. **`GET /orders`: erros que crescem aos poucos.** A taxa de **HTTP 503** aumenta junto com a carga e
-   passa de 35% no total.
+   requisições por segundo na API e passa de 2 s no pico do modelo aberto. Média de **1.060 ms**, acima do SLO de 400 ms.
+2. **`GET /search/products`: lentidão repentina.** Com pouca carga responde em cerca de 50 ms, mas acima de
+   cerca de 60 req/s a latência salta para cerca de 2 s. Média de **1.340 ms**, acima do SLO de 400 ms.
+3. **`POST /orders`: erros mesmo com carga baixa.** Responde **HTTP 503** ("Falha temporária ao processar a
+   solicitação") em **89,43%** das requisições, acima do SLO de 1%. A métrica customizada
+   `pedidos_criados_com_sucesso` ficou em 10,56%.
+4. **`GET /orders`: erros que crescem com a carga.** A taxa de **HTTP 503** aumenta junto com a carga e chega
+   a **38,06%** no total, acima do SLO de 1%.
 
-Os demais endpoints (`/auth/register`, `/auth/login`, `/products` POST, `/cart/items`) ficaram bem
-abaixo de 400 ms e sem erros. No modelo fechado a carga é limitada pelos VUs, então a lentidão aparece
-menos (p95 de 201 ms). No modelo aberto a taxa de chegada não diminui quando a API fica lenta, e os
-problemas aparecem com clareza (p95 de 2 s).
+As requests enviadas são válidas: os demais endpoints, chamados pela mesma jornada, ficaram bem abaixo de
+400 ms e com 0% de erro. No modelo fechado, a carga é limitada pelos VUs e os problemas aparecem menos
+(latência média de 44 ms). No modelo aberto, a taxa de chegada não diminui quando a API fica lenta, e os
+problemas aparecem com clareza (latência média de 416 ms).
 
 > Os thresholds que falham na execução são esperados: eles mostram que esses 4 endpoints não atendem
 > ao SLO definido. Por isso o k6 termina com código de saída 99.

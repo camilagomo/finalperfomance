@@ -11,7 +11,7 @@ export function adicionarItemAoCarrinho(token, productId, quantity) {
   );
   check(res, {
     'carrinho: status 201': (r) => r.status === 201,
-    'carrinho: contém o produto': (r) => (r.json('items') || []).some((i) => i.productId === productId),
+    'carrinho: contém o produto': (r) => r.status === 201 && (r.json('items') || []).some((i) => i.productId === productId),
   });
   return res;
 }

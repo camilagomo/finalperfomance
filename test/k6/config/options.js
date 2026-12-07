@@ -1,7 +1,29 @@
 import { MAX_VUS, MAX_RATE } from './env.js';
 
-// SLO: latência de até 400 ms.
-const SLO_LATENCIA = 'p(95)<400';
+// SLO (valores esperados para todos os endpoints da API):
+// - latência/duração média das requests de até 400 ms
+// - até 1% de erros
+const SLO_LATENCIA = 'avg<400';
+const SLO_ERROS = 'rate<0.01';
+
+// Endpoints exercitados pelo teste (valor da tag "endpoint" de cada request)
+const ENDPOINTS = [
+  'cadastro',            // POST /auth/register
+  'login',               // POST /auth/login
+  'listar_produtos',     // GET  /products
+  'buscar_produtos',     // GET  /search/products
+  'criar_produto',       // POST /products
+  'adicionar_carrinho',  // POST /cart/items
+  'criar_pedido',        // POST /orders
+  'listar_pedidos',      // GET  /orders
+];
+
+// Gera um threshold de latência média e de taxa de erro para cada endpoint
+const thresholdsPorEndpoint = ENDPOINTS.reduce((thresholds, endpoint) => {
+  thresholds[`http_req_duration{endpoint:${endpoint}}`] = [SLO_LATENCIA];
+  thresholds[`http_req_failed{endpoint:${endpoint}}`] = [SLO_ERROS];
+  return thresholds;
+}, {});
 
 export const options = {
   scenarios: {
@@ -42,23 +64,18 @@ export const options = {
   },
 
   thresholds: {
-    // SLO geral e por endpoint
-    http_req_duration: [SLO_LATENCIA],
+    // SLO geral
+    http_req_duration: [SLO_LATENCIA, 'p(95)<1000'],
+    http_req_failed: [SLO_ERROS],
+
+    // SLO por modelo de carga
     'http_req_duration{modelo:fechado}': [SLO_LATENCIA],
     'http_req_duration{modelo:aberto}': [SLO_LATENCIA],
-    'http_req_duration{endpoint:login}': [SLO_LATENCIA],
-    'http_req_duration{endpoint:listar_produtos}': [SLO_LATENCIA],
-    'http_req_duration{endpoint:buscar_produtos}': [SLO_LATENCIA],
-    'http_req_duration{endpoint:adicionar_carrinho}': [SLO_LATENCIA],
-    'http_req_duration{endpoint:criar_pedido}': [SLO_LATENCIA],
-    'http_req_duration{endpoint:listar_pedidos}': [SLO_LATENCIA],
+    'http_req_failed{modelo:fechado}': [SLO_ERROS],
+    'http_req_failed{modelo:aberto}': [SLO_ERROS],
 
-    // Taxa de erro geral e por endpoint
-    http_req_failed: ['rate<0.01'],
-    'http_req_failed{modelo:fechado}': ['rate<0.01'],
-    'http_req_failed{modelo:aberto}': ['rate<0.01'],
-    'http_req_failed{endpoint:criar_pedido}': ['rate<0.01'],
-    'http_req_failed{endpoint:listar_pedidos}': ['rate<0.01'],
+    // SLO por endpoint (latência média e taxa de erro)
+    ...thresholdsPorEndpoint,
 
     // Checks
     checks: ['rate>0.95'],
